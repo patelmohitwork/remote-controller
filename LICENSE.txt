@@ -1,7 +1,33 @@
-Remote Controller is provided for educational and authorized remote-administration use.
+Remote Expert (Remote Controller) — License Notice
+Copyright (c) 2026 patelmohitwork
 
-You may use, modify, and adapt this project for computers and systems you own or are explicitly authorized to administer. Preserve the original project attribution and permission notice when redistributing the project.
+This software is provided for educational and authorized remote-administration
+use only.
 
-The project includes third-party dependencies. Review and preserve their respective licenses when redistributing them, including the licenses for the stb image libraries and OpenSSL.
+You may use, modify, and adapt this project for computers and systems that you
+own or are explicitly authorized to administer. When redistributing this
+project (in source or binary form), you must preserve this attribution and
+permission notice, along with the license notices for all included third-party
+components.
 
-THE SOFTWARE IS PROVIDED WITHOUT WARRANTY. THE AUTHORS ARE NOT RESPONSIBLE FOR UNAUTHORIZED ACCESS, DAMAGE, DATA LOSS, OR MISUSE.
+Do not use this software to access, monitor, or control any computer without
+the owner's explicit authorization.
+
+Third-Party Dependencies
+This project includes or bundles third-party components under their own
+respective licenses. Review and preserve those notices when redistributing:
+- stb_image / stb_image_write (Public Domain / MIT)
+- OpenH264 by Cisco Systems, Inc. (BSD-2-Clause; review applicable patent terms)
+- Embedded UI fonts: Instrument Sans, Red Hat Display, Source Code Pro (SIL OFL 1.1)
+  and Material Symbols Outlined (Apache License 2.0)
+- Microsoft Visual C++ Redistributable runtime DLLs (msvcp140.dll,
+  vcruntime140.dll, vcruntime140_1.dll) under Microsoft's redistributable terms
+- OpenSSL (optional non-Windows/portable build backend only; Apache License 2.0;
+  Windows builds use Microsoft CNG / bcrypt.dll)
+
+Disclaimer
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO MERCHANTABILITY, FITNESS FOR A
+PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR
+COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES, UNAUTHORIZED ACCESS,
+DATA LOSS, OR MISUSE ARISING FROM OR IN CONNECTION WITH THE SOFTWARE.
