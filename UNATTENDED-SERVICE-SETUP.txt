@@ -1,0 +1,81 @@
+REMOTE EXPERT - UNATTENDED WINDOWS SERVICE SETUP (AnyDesk/RustDesk-style)
+==========================================================================
+This optional Windows Service lets an authorized viewer control an unattended
+laptop on your LAN or Tailscale network — including:
+  - Windows boot / sign-in screen (before anyone signs in)
+  - Windows lock screen (Win+L)
+  - UAC Secure Desktop prompts (see and click Yes/No remotely)
+  - Elevated Administrator windows and apps
+  - Automatic restart after reboot or crash
+
+No Windows UAC policies are modified (PromptOnSecureDesktop stays enabled).
+Keep ALL executables and DLLs together in a permanent folder on the laptop
+(e.g. C:\RemoteExpert\) before installing the service. Do not run the service
+from a temporary Downloads/ZIP folder.
+
+SETUP STEPS (right inside rc_agent.exe — fastest way!)
+-------------------------------------------------------
+Open rc_agent.exe on the unattended laptop (from a permanent folder such as
+C:\RemoteExpert\) and click "Unattended setup" (approve the single UAC prompt).
+It opens the integrated "Unattended service" tab inside the same window:
+  - Set a 12-63 character unattended password (port 5000, quality, FPS, optional
+    allowed IPs, and optional "Require enrolled viewer device").
+  - Keep "Allow inbound TCP port in Windows Firewall (LAN / Tailscale only)" checked.
+  - Click "Save & Start Service" — installs, configures firewall, and starts
+    RemoteExpertService in one click!
+  - Switch between "Live sharing" and "Unattended service" tabs in the same window
+    anytime to Start, Stop, Enroll Viewer, Revoke Viewers, Open Log, or Uninstall.
+
+ALTERNATIVE CLI / SCRIPT SETUP (on the unattended laptop)
+---------------------------------------------------------
+1. Right-click Configure-Service.cmd -> Run as administrator.
+   - Choose port (default 5000), screen quality scale (default 50%), max FPS
+     (default 30), and a strong unattended password (12-63 characters).
+   - Optionally restrict connections to exact LAN/Tailscale viewer IPv4s
+     (blank allows any private RFC1918 or Tailscale 100.64.0.0/10 peer).
+   - Choose authentication mode:
+       [1] Enrolled trusted viewer + password (Recommended; zero prompts)
+       [2] Password-only unattended access (explicit opt-in)
+   Settings are encrypted with Windows DPAPI (CRYPTPROTECT_LOCAL_MACHINE) in
+   %ProgramData%\RemoteExpert\service_config.dat (SYSTEM + Administrators only).
+
+2. Right-click Install-Service.cmd -> Run as administrator.
+   - Registers RemoteExpertService (Automatic, LocalSystem) and starts it.
+   - Ensure Windows Firewall allows inbound TCP on the chosen port for Private
+     and/or Tailscale interfaces if connecting from another PC.
+
+3. (Recommended, mode [1]) Right-click Enroll-Viewer.cmd -> Run as administrator.
+   - On your viewer PC, run rc_viewer.exe, enter the laptop's LAN/Tailscale IP,
+     port, and unattended password, and click Connect.
+   - Compare the 32-character fingerprint shown on both PCs, then press y on
+     the laptop. The credential is stored in Windows Credential Manager on the
+     viewer and DPAPI service_config.dat on the laptop.
+   - Future connections authenticate automatically with zero clicks on the laptop,
+     even at the Windows sign-in screen, lock screen, or UAC prompt.
+
+4. Test while still next to the laptop:
+   - Disconnect and reconnect from the viewer PC (should open directly with no
+     prompt on the laptop).
+   - Open an elevated app (UAC prompt): viewer stays connected and displays the
+     UAC prompt so you can approve/decline remotely.
+   - Press Win+L on the laptop: viewer stays connected and displays the lock
+     screen so you can unlock with your Windows password.
+   - Reboot the laptop: after boot, reconnect and sign in remotely.
+
+CONTROLS & MAINTENANCE
+----------------------
+- Remote Ctrl+Alt+Del: open the viewer window system menu (Alt+Space) ->
+  "Send Ctrl+Alt+Del (unattended service)". Windows requires Group Policy
+  SoftwareSASGeneration=1 for software Ctrl+Alt+Del (SendSAS) to take effect;
+  Remote Expert does not modify that policy automatically.
+- Status: run Service-Status.cmd (as Administrator).
+- Logs: %ProgramData%\RemoteExpert\service.log
+- Revoke all enrolled viewers: run "rc_service.exe --revoke-all" as Administrator.
+- Uninstall service: right-click Uninstall-Service.cmd -> Run as administrator.
+
+SECURITY NOTES
+--------------
+- Built-in file tools remain disabled in unattended service mode.
+- Public (non-private/non-Tailscale) peer IPv4 addresses are always rejected.
+- Do NOT expose the listening port to the public Internet; use LAN or Tailscale.
+- Stop or uninstall the service if you no longer need unattended access.

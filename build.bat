@@ -14,25 +14,19 @@ if errorlevel 1 (
 )
 
 set "TOOLCHAIN="
-if defined VCPKG_ROOT if exist "%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake" set "TOOLCHAIN=-DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake"
-if defined VCPKG_ROOT if not defined OPENSSL_ROOT_DIR set "OPENSSL_ROOT_DIR=%VCPKG_ROOT%\installed\x64-windows"
+if defined VCPKG_ROOT if exist "%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake" set TOOLCHAIN="-DCMAKE_TOOLCHAIN_FILE=%VCPKG_ROOT%\scripts\buildsystems\vcpkg.cmake"
 
-if defined OPENSSL_ROOT_DIR (
-    set "OPENSSL_OPTION=-DOPENSSL_ROOT_DIR=%OPENSSL_ROOT_DIR%"
-) else (
-    set "OPENSSL_OPTION="
-)
-
-cmake -S . -B "%BUILD_DIR%" -DBUILD_TESTING=ON %TOOLCHAIN% %OPENSSL_OPTION%
+cmake -S . -B "%BUILD_DIR%" -DBUILD_TESTING=ON -DRC_USE_OPENSSL=OFF -DRC_OPTIMIZE_SIZE=ON -DRC_BUILD_LEGACY_TOOLS=OFF %TOOLCHAIN%
 if errorlevel 1 goto :error
-cmake --build "%BUILD_DIR%" --config Release --target rc_agent rc_viewer rc_service remote_crypto_tests -j 4
+cmake --build "%BUILD_DIR%" --config Release -j 4
 if errorlevel 1 goto :error
 ctest --test-dir "%BUILD_DIR%" -C Release --output-on-failure
 if errorlevel 1 goto :error
 
 echo.
 echo [OK] Refactored build and tests completed successfully.
-echo [INFO] Applications: %BUILD_DIR%\Release\
+echo [INFO] Applications and DLLs: %BUILD_DIR%\Release\
+echo [INFO] Keep the two project DLLs beside the executables; Windows supplies bcrypt.dll. If using dynamic OpenH264, include its matching runtime.
 popd
 exit /b 0
 

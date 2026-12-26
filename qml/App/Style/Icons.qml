@@ -1,0 +1,37 @@
+pragma Singleton
+import QtQuick
+
+// Material Symbols Outlined Unicode codepoints (from official codepoints table).
+QtObject {
+    readonly property string desktopWindows: "\ue30c"
+    readonly property string remove: "\ue15b"
+    readonly property string cropSquare: "\ue3c6"
+    readonly property string close: "\ue5cd"
+    readonly property string login: "\uea77"
+    readonly property string contentPaste: "\ue14f"
+    readonly property string devices: "\ue326"
+    readonly property string castConnected: "\ue308"
+    readonly property string checkCircle: "\uf0be"
+    readonly property string screenShare: "\ue0e2"
+    readonly property string chatBubbleOutline: "\ue0cb"
+    readonly property string personOff: "\ue510"
+    readonly property string lan: "\ueb2f"
+    readonly property string wifi: "\ue63e"
+    readonly property string vpnLock: "\ue62f"
+    readonly property string contentCopy: "\ue14d"
+    readonly property string refresh: "\ue5d5"
+    readonly property string folderOpen: "\ue2c8"
+    readonly property string arrowDown: "\ue313"
+    readonly property string arrowUp: "\ue316"
+    readonly property string fitScreen: "\uea10"
+    readonly property string aspectRatio: "\ue85b"
+    readonly property string fullscreen: "\ue5d0"
+    readonly property string fullscreenExit: "\ue5d1"
+    readonly property string monitoring: "\uf190"
+    readonly property string callEnd: "\uf0bc"
+    readonly property string send: "\ue163"
+    readonly property string attachFile: "\ue226"
+    readonly property string lock: "\ue899"
+    readonly property string dragIndicator: "\ue945"
+    readonly property string monitor: "\uef5b"
+}

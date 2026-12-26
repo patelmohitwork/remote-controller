@@ -1,0 +1,16 @@
+module App
+singleton MockData 1.0 MockData.qml
+Main 1.0 Main.qml
+HostWindow 1.0 HostWindow.qml
+LauncherView 1.0 LauncherView.qml
+HostView 1.0 HostView.qml
+LauncherPreview 1.0 LauncherPreview.qml
+HostPreview 1.0 HostPreview.qml
+TitleBar 1.0 TitleBar.qml
+AddressRow 1.0 AddressRow.qml
+FloatingToolbar 1.0 FloatingToolbar.qml
+ChatMessageBubble 1.0 ChatMessageBubble.qml
+ChatPanel 1.0 ChatPanel.qml
+ViewerView 1.0 ViewerView.qml
+ViewerWindow 1.0 ViewerWindow.qml
+ChatWindow 1.0 ChatWindow.qml

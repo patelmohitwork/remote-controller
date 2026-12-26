@@ -1,0 +1,264 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Expert | Session launcher</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'light-primary': '#00555D',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#0E6F78',
+        'light-on-primary-container': '#A0EFF9',
+        'light-secondary': '#476367',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#C7E5E9',
+        'light-on-secondary-container': '#4B676B',
+        'light-tertiary': '#733F13',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#905629',
+        'light-on-tertiary-container': '#FFDBC4',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F7FAFA',
+        'light-on-background': '#181C1D',
+        'light-surface': '#F7FAFA',
+        'light-surface-dim': '#D7DADB',
+        'light-surface-bright': '#F7FAFA',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#F1F4F4',
+        'light-surface-container': '#EBEEEF',
+        'light-surface-container-high': '#E6E9E9',
+        'light-surface-container-highest': '#E0E3E3',
+        'light-on-surface': '#181C1D',
+        'light-surface-variant': '#DAE4E6',
+        'light-on-surface-variant': '#3F494A',
+        'light-outline': '#6F797A',
+        'light-outline-variant': '#BEC8CA',
+        'light-inverse-surface': '#2D3132',
+        'light-inverse-on-surface': '#EEF1F1',
+        'light-inverse-primary': '#84D3DD',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#84D3DD',
+        'dark-on-primary': '#00363B',
+        'dark-primary-container': '#0E6F78',
+        'dark-on-primary-container': '#A0EFF9',
+        'dark-secondary': '#AECCD0',
+        'dark-on-secondary': '#183538',
+        'dark-secondary-container': '#324E51',
+        'dark-on-secondary-container': '#A0BEC2',
+        'dark-tertiary': '#FFB784',
+        'dark-on-tertiary': '#4F2500',
+        'dark-tertiary-container': '#905629',
+        'dark-on-tertiary-container': '#FFDBC4',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#101415',
+        'dark-on-background': '#E0E3E3',
+        'dark-surface': '#101415',
+        'dark-surface-dim': '#101415',
+        'dark-surface-bright': '#363A3A',
+        'dark-surface-container-lowest': '#0B0F0F',
+        'dark-surface-container-low': '#181C1D',
+        'dark-surface-container': '#1C2021',
+        'dark-surface-container-high': '#272B2B',
+        'dark-surface-container-highest': '#313536',
+        'dark-on-surface': '#E0E3E3',
+        'dark-surface-variant': '#3F494A',
+        'dark-on-surface-variant': '#BEC8CA',
+        'dark-outline': '#889394',
+        'dark-outline-variant': '#3F494A',
+        'dark-inverse-surface': '#E0E3E3',
+        'dark-inverse-on-surface': '#2D3132',
+        'dark-inverse-primary': '#006972',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '24px',
+        'section': '24px',
+        'page-margin': '32px',
+      },
+      fontFamily: {
+        'headline': ['"Red Hat Display"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Source Code Pro"', 'monospace'],
+      },
+      fontSize: {
+        'headline-lg': ['24px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '700' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.1px', fontWeight: '600' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'label-md': ['13px', { lineHeight: '18px', letterSpacing: '0.1px', fontWeight: '500' }],
+        'label-sm': ['12px', { lineHeight: '16px', letterSpacing: '0.2px', fontWeight: '500' }],
+        'mono-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;500;600&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Source+Code+Pro:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; } [hidden] { display: none !important; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-[1024px] flex items-center justify-center p-page-margin" data-stitch-vh="min-h-[1024px]===min-h-screen">
+    <main class="w-full max-w-xl bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+      <!-- Desktop Window Title Bar -->
+      <header class="flex items-center justify-between px-gutter-lg py-gutter-sm bg-light-surface-container-lowest border-b border-light-surface-container">
+        <div class="flex items-center gap-gutter-sm">
+          <span class="inline-flex items-center justify-center w-6 h-6 rounded-sm bg-light-secondary-container text-light-primary">
+            <span class="material-symbols-outlined text-body-md" aria-hidden="true">desktop_windows</span>
+          </span>
+          <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Remote Expert | Session launcher</span>
+        </div>
+        <div class="flex items-center gap-gutter-xs text-light-on-surface-variant" aria-hidden="true">
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-sm hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-body-md">remove</span>
+          </span>
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-sm hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-body-md">crop_square</span>
+          </span>
+          <span class="inline-flex items-center justify-center w-7 h-7 rounded-sm hover:bg-light-surface-container-low">
+            <span class="material-symbols-outlined text-body-md">close</span>
+          </span>
+        </div>
+      </header>
+
+      <!-- Main Window Content -->
+      <div class="p-gutter-xl flex flex-col gap-gutter-xl bg-light-surface-container-lowest">
+        <!-- Heading & Security Subtitle -->
+        <section class="flex flex-col gap-gutter-xs">
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Remote Expert</h1>
+          <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Connect securely to a computer you own or have permission to use.</p>
+        </section>
+
+        <!-- Connection Inputs -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md items-start">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="sm:col-span-9 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Computer address (IP or hostname)</span>
+              <input id="computer-address-input" type="text" placeholder="192.168.0.107 or workstation" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-mono text-mono-md transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="sm:col-span-3 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Port</span>
+              <input type="text" inputmode="numeric" value="5000" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-mono text-mono-md tabular-nums transition-colors duration-state-change">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md items-start">
+            <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="sm:col-span-6 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Password (if configured on host)</span>
+              <input type="password" autocomplete="current-password" placeholder="Optional session password" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="sm:col-span-6 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Video mode</span>
+              <select class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+                <option value="auto" selected data-design-text-token="body-md">Auto: H.264 then JPEG</option>
+                <option value="h264" data-design-text-token="body-md">H.264 hardware stream</option>
+                <option value="jpeg" data-design-text-token="body-md">Lossless / JPEG frames</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- Primary & Paste Actions -->
+        <section class="flex flex-col gap-gutter-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-sm">
+            <!-- COMPONENT: button-primary -->
+            <button id="connect-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="sm:col-span-8 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Connect</span>
+            </button>
+
+            <!-- COMPONENT: button-secondary -->
+            <button id="paste-address-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="sm:col-span-4 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">content_paste</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Paste address</span>
+            </button>
+          </div>
+
+          <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+            Connect only to a computer you own or have permission to use.
+          </p>
+        </section>
+
+        <!-- Saved Computers -->
+        <section class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-surface-container">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Saved computers</span>
+          </div>
+
+          <div class="w-full min-h-24 rounded border border-light-outline-variant bg-light-surface-container-lowest flex flex-col items-center justify-center gap-gutter-xs p-gutter-lg text-center">
+            <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant" aria-hidden="true">devices</span>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">No saved computers yet.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <script>
+    (function () {
+      var pasteBtn = document.getElementById('paste-address-btn');
+      var addressInput = document.getElementById('computer-address-input');
+      if (pasteBtn && addressInput) {
+        pasteBtn.addEventListener('click', function () {
+          if (navigator.clipboard && navigator.clipboard.readText) {
+            navigator.clipboard.readText().then(function (text) {
+              if (text) addressInput.value = text.trim();
+            }).catch(function () {
+              addressInput.value = '192.168.0.107';
+            });
+          } else {
+            addressInput.value = '192.168.0.107';
+          }
+          addressInput.focus();
+        });
+      }
+    })();
+  </script>
+
+
+</body></html>

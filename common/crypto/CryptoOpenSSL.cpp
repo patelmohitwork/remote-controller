@@ -1,4 +1,5 @@
 #include "Crypto.h"
+#include <climits>
 
 #include <openssl/crypto.h>
 #include <openssl/ec.h>
@@ -6,6 +7,7 @@
 #include <openssl/evp.h>
 #include <openssl/kdf.h>
 #include <openssl/rand.h>
+#include <openssl/hmac.h>
 
 #include <algorithm>
 #include <array>
@@ -182,7 +184,7 @@ bool SecureChannel::DeriveSharedSecret(const std::uint8_t* peerPublicKey, std::s
 
 Bytes SecureChannel::Encrypt(const std::uint8_t* plaintext, std::size_t plaintextLength,
                              const std::uint8_t* aad, std::size_t aadLength) const {
-    if (!impl_->ready || (!plaintext && plaintextLength)) return {};
+    if (!impl_->ready || (!plaintext && plaintextLength) || (!aad && aadLength) || plaintextLength > INT_MAX || aadLength > INT_MAX) return {};
     const SessionKey& key = impl_->clientRole ? impl_->clientToAgent : impl_->agentToClient;
     std::array<std::uint8_t, GCM_NONCE_SIZE> nonce{};
     if (RAND_bytes(nonce.data(), nonce.size()) != 1) return {};
@@ -190,8 +192,8 @@ Bytes SecureChannel::Encrypt(const std::uint8_t* plaintext, std::size_t plaintex
     if (!context || EVP_EncryptInit_ex(context.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1 ||
         EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_IVLEN, nonce.size(), nullptr) != 1 ||
         EVP_EncryptInit_ex(context.get(), nullptr, nullptr, key.data(), nonce.data()) != 1) return {};
-    int written = 0;
-    if (aadLength && EVP_EncryptUpdate(context.get(), nullptr, &written, aad, (int)aadLength) != 1) return {};
+    int aadWritten = 0, written = 0;
+    if (aadLength && EVP_EncryptUpdate(context.get(), nullptr, &aadWritten, aad, (int)aadLength) != 1) return {};
     Bytes result(GCM_NONCE_SIZE + plaintextLength + GCM_TAG_SIZE);
     std::copy(nonce.begin(), nonce.end(), result.begin());
     if (plaintextLength && EVP_EncryptUpdate(context.get(), result.data() + GCM_NONCE_SIZE, &written, plaintext, (int)plaintextLength) != 1) return {};
@@ -204,24 +206,36 @@ Bytes SecureChannel::Encrypt(const std::uint8_t* plaintext, std::size_t plaintex
 
 Bytes SecureChannel::Decrypt(const std::uint8_t* encrypted, std::size_t encryptedLength,
                              const std::uint8_t* aad, std::size_t aadLength) const {
-    if (!impl_->ready || !encrypted || encryptedLength < GCM_NONCE_SIZE + GCM_TAG_SIZE) return {};
+    Bytes result;
+    TryDecrypt(encrypted, encryptedLength, aad, aadLength, result);
+    return result;
+}
+
+bool SecureChannel::TryDecrypt(const std::uint8_t* encrypted, std::size_t encryptedLength,
+                               const std::uint8_t* aad, std::size_t aadLength, Bytes& out) const {
+    out.clear();
+    if (!impl_->ready || !encrypted || (aadLength && !aad) || aadLength > INT_MAX ||
+        encryptedLength < GCM_NONCE_SIZE + GCM_TAG_SIZE) return false;
     const SessionKey& key = impl_->clientRole ? impl_->agentToClient : impl_->clientToAgent;
     const std::size_t ciphertextLength = encryptedLength - GCM_NONCE_SIZE - GCM_TAG_SIZE;
+    if (ciphertextLength > INT_MAX) return false;
     CipherCtxPtr context(EVP_CIPHER_CTX_new());
     if (!context || EVP_DecryptInit_ex(context.get(), EVP_aes_256_gcm(), nullptr, nullptr, nullptr) != 1 ||
         EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_IVLEN, GCM_NONCE_SIZE, nullptr) != 1 ||
-        EVP_DecryptInit_ex(context.get(), nullptr, nullptr, key.data(), encrypted) != 1) return {};
-    int written = 0;
-    if (aadLength && EVP_DecryptUpdate(context.get(), nullptr, &written, aad, (int)aadLength) != 1) return {};
-    Bytes result(ciphertextLength);
+        EVP_DecryptInit_ex(context.get(), nullptr, nullptr, key.data(), encrypted) != 1) return false;
+    int aadWritten = 0, written = 0;
+    if (aadLength && EVP_DecryptUpdate(context.get(), nullptr, &aadWritten, aad, (int)aadLength) != 1) return false;
+    Bytes result(ciphertextLength + EVP_MAX_BLOCK_LENGTH);
     if (ciphertextLength && EVP_DecryptUpdate(context.get(), result.data(), &written,
-                                               encrypted + GCM_NONCE_SIZE, (int)ciphertextLength) != 1) return {};
+                                               encrypted + GCM_NONCE_SIZE, (int)ciphertextLength) != 1) return false;
     if (EVP_CIPHER_CTX_ctrl(context.get(), EVP_CTRL_GCM_SET_TAG, GCM_TAG_SIZE,
-                            const_cast<std::uint8_t*>(encrypted + GCM_NONCE_SIZE + ciphertextLength)) != 1) return {};
+                            const_cast<std::uint8_t*>(encrypted + GCM_NONCE_SIZE + ciphertextLength)) != 1) return false;
     int finalLength = 0;
-    if (EVP_DecryptFinal_ex(context.get(), result.data() + written, &finalLength) != 1) return {};
-    result.resize(static_cast<std::size_t>(written + finalLength));
-    return result;
+    if (EVP_DecryptFinal_ex(context.get(), result.data() + written, &finalLength) != 1 ||
+        static_cast<std::size_t>(written + finalLength) != ciphertextLength) return false;
+    result.resize(ciphertextLength);
+    out.swap(result);
+    return true;
 }
 
 bool SecureChannel::IsReady() const { return impl_->ready; }
@@ -233,6 +247,24 @@ bool SecureChannel::Sha256(const std::uint8_t* data, std::size_t length,
     return context && EVP_DigestInit_ex(context.get(), EVP_sha256(), nullptr) == 1 &&
            EVP_DigestUpdate(context.get(), data, length) == 1 &&
            EVP_DigestFinal_ex(context.get(), digest.data(), &outputLength) == 1 && outputLength == digest.size();
+}
+
+bool SecureChannel::HmacSha256(const SessionKey& key,const std::uint8_t* data,std::size_t len,SessionKey& digest){
+    digest.fill(0);unsigned int n=0;return HMAC(EVP_sha256(),key.data(),static_cast<int>(key.size()),data,len,digest.data(),&n)!=nullptr && n==digest.size();
+}
+bool SecureChannel::RandomBytes(std::uint8_t* out,std::size_t len){return out && len && len<=INT_MAX && RAND_bytes(out,static_cast<int>(len))==1;}
+bool SecureChannel::Sha256Stream(std::istream& file, std::array<std::uint8_t, 32>& digest) {
+    MdCtxPtr context(EVP_MD_CTX_new());
+    if (!context || EVP_DigestInit_ex(context.get(), EVP_sha256(), nullptr) != 1) return false;
+    std::array<char, 64 * 1024> block{};
+    while (file) {
+        file.read(block.data(), static_cast<std::streamsize>(block.size()));
+        const auto n = file.gcount();
+        if (n > 0 && EVP_DigestUpdate(context.get(), block.data(), static_cast<std::size_t>(n)) != 1) return false;
+    }
+    if (!file.eof() || file.bad()) return false;
+    unsigned int size = 0;
+    return EVP_DigestFinal_ex(context.get(), digest.data(), &size) == 1 && size == digest.size();
 }
 
 std::string SecureChannel::LastError() { return OpenSslError(); }

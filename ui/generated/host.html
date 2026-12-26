@@ -1,0 +1,127 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Expert | Host</title>
+  
+  
+  
+  
+  
+  
+  
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"><!--CSS--></head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-screen flex items-center justify-center p-gutter-md" >
+    <main class="w-full max-w-xl bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+      
+
+      <!-- Main Window Content -->
+      <div class="p-gutter-xl flex flex-col gap-gutter-xl bg-light-surface-container-lowest">
+        <!-- Heading & Status -->
+        <section class="flex flex-col gap-gutter-xs">
+          <div class="flex items-center justify-between gap-gutter-md">
+            <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Remote Expert | Host</h1>
+            <span id="host-status-badge" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-full bg-light-surface-container-low border border-light-outline-variant text-light-on-surface-variant">
+              <span class="material-symbols-outlined text-body-sm text-light-primary" aria-hidden="true">check_circle</span>
+              <span class="font-label text-label-sm" data-design-text-token="label-sm" id="host-badge-text">Ready</span>
+            </span>
+          </div>
+          <p id="host-subtitle" data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Ready to share. Choose a display and start.</p>
+        </section>
+
+        <!-- Connection Configuration -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md items-start">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="sm:col-span-4 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Port</span>
+              <input id="host-port" maxlength="5" type="text" inputmode="numeric" value="5000" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-mono text-mono-md tabular-nums transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="sm:col-span-8 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Screen quality</span>
+              <select id="quality-select" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+                <option value="25">Low (25%)</option><option value="50" selected data-design-text-token="body-md">Medium (50%)</option>
+                <option value="75" data-design-text-token="body-md">High (75%)</option>
+                <option value="100" data-design-text-token="body-md">Native (100%)</option>
+              </select>
+            </label>
+          </div>
+
+          <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Password (optional)</span>
+            <input id="host-password" maxlength="63" type="password" autocomplete="off" placeholder="Optional session password" aria-describedby="host-password-hint" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+            <span id="host-password-hint" class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Verify and choose session access once per connection.</span>
+          </label>
+        </section>
+
+        <!-- Primary & Session Actions -->
+        <section class="flex flex-col gap-gutter-sm">
+          <!-- COMPONENT: button-primary -->
+          <button id="start-sharing-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="w-full inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">screen_share</span>
+            <span id="start-sharing-label" class="font-label text-label-lg" data-design-text-token="label-lg">Start sharing</span>
+          </button>
+
+          <div class="grid grid-cols-2 gap-gutter-sm">
+            <!-- COMPONENT: button-secondary -->
+            <button id="agent-chat" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">chat_bubble_outline</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Chat</span>
+            </button>
+
+            <!-- COMPONENT: button-secondary-disabled -->
+            <button id="disconnect-viewer-btn" data-component-id="button-secondary-disabled" data-component-type="button" data-component-variant="secondary" type="button" disabled class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change disabled:bg-light-surface-container-low disabled:text-light-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed">
+              <span class="material-symbols-outlined text-body-md" aria-hidden="true">person_off</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Disconnect viewer</span>
+            </button>
+          </div>
+        </section>
+
+        <!-- This PC's Addresses -->
+        <section class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-surface-container">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">This PC&#39;s addresses</span>
+            <span class="font-body text-body-sm text-light-on-surface-variant" data-design-text-token="body-sm">Select an interface to copy</span>
+          </div>
+
+          <!-- COMPONENT: list-single -->
+          <ul id="address-list" data-component-id="list-single" data-component-type="list" data-component-variant="single-line" role="listbox" aria-label="This PC&#39;s network addresses" class="w-full rounded border border-light-outline-variant bg-light-surface-container-lowest divide-y divide-light-surface-container overflow-hidden"><li class="p-gutter-md font-body text-body-sm">Loading local addresses…</li></ul>
+
+          <div class="grid grid-cols-3 gap-gutter-sm">
+            <!-- COMPONENT: button-with-icon -->
+            <button id="copy-ip-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">content_copy</span>
+              <span id="copy-ip-label" class="font-label text-label-md" data-design-text-token="label-md">Copy IP</span>
+            </button>
+
+            <button id="refresh-ip-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">refresh</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Refresh</span>
+            </button>
+
+            <button id="received-files-btn" data-component-id="button-with-icon" data-component-type="button" data-component-variant="with-icon" type="button" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">folder_open</span>
+              <span class="font-label text-label-md" data-design-text-token="label-md">Received files</span>
+            </button>
+          </div>
+
+          <p class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+            Use Wi-Fi/Ethernet on the same LAN, or Tailscale on the same tailnet. Enter the port separately.
+          </p>
+        </section>
+
+        <!-- Monitor Selection -->
+        <section class="pt-gutter-sm border-t border-light-surface-container">
+          <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="flex flex-col gap-gutter-xs">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Monitor to share</span>
+            <select id="monitor-select" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change"></select>
+          </label>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  
+
+
+<!--BRIDGE--></body></html>

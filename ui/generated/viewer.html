@@ -1,0 +1,96 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Remote Expert | Session launcher</title>
+  
+  
+  
+  
+  
+  
+  
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"><!--CSS--></head>
+<body class="bg-light-surface text-light-on-surface antialiased">
+  <div class="min-h-screen flex items-center justify-center p-gutter-md" >
+    <main class="w-full max-w-xl bg-light-surface-container-lowest border border-light-outline-variant rounded-md shadow-sm overflow-hidden">
+      
+
+      <!-- Main Window Content -->
+      <div class="p-gutter-xl flex flex-col gap-gutter-xl bg-light-surface-container-lowest">
+        <!-- Heading & Security Subtitle -->
+        <section class="flex flex-col gap-gutter-xs">
+          <h1 data-component-id="typography-display" data-component-type="typography" data-component-variant="display" data-design-text-token="headline-lg" class="font-headline text-headline-lg text-light-on-surface">Remote Expert</h1>
+          <p data-component-id="typography-body" data-component-type="typography" data-component-variant="body" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant text-pretty">Connect securely to a computer you own or have permission to use.</p>
+        </section>
+
+        <!-- Connection Inputs -->
+        <section class="flex flex-col gap-gutter-md">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md items-start">
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="sm:col-span-9 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Computer address (IP or hostname)</span>
+              <input id="computer-address-input" maxlength="253" type="text" placeholder="192.168.0.107 or workstation" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-mono text-mono-md transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="input-field-text" data-component-type="input-field" data-component-variant="text" class="sm:col-span-3 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Port</span>
+              <input id="viewer-port" maxlength="5" type="text" inputmode="numeric" value="5000" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-mono text-mono-md tabular-nums transition-colors duration-state-change">
+            </label>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-md items-start">
+            <label data-component-id="input-field-password" data-component-type="input-field" data-component-variant="password" class="sm:col-span-6 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Password (if configured on host)</span>
+              <input id="viewer-password" maxlength="63" type="password" autocomplete="off" placeholder="Optional session password" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface placeholder:text-light-on-surface-variant border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+            </label>
+
+            <label data-component-id="select-native" data-component-type="select" data-component-variant="native" class="sm:col-span-6 flex flex-col gap-gutter-xs">
+              <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Video mode</span>
+              <select id="viewer-video" class="w-full px-gutter-md py-gutter-sm rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant focus:border-light-primary focus:ring-1 focus:ring-light-primary font-body text-body-md transition-colors duration-state-change">
+                <option value="auto" selected data-design-text-token="body-md">Auto: H.264 then JPEG</option>
+                
+                <option value="jpeg" data-design-text-token="body-md">JPEG compatibility</option>
+              </select>
+            </label>
+          </div>
+        </section>
+
+        <!-- Primary & Paste Actions -->
+        <section class="flex flex-col gap-gutter-sm">
+          <div class="grid grid-cols-1 sm:grid-cols-12 gap-gutter-sm">
+            <!-- COMPONENT: button-primary -->
+            <button id="connect-btn" data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" class="sm:col-span-8 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-primary text-light-on-primary hover:bg-light-primary-container focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-title-md" aria-hidden="true">login</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Connect</span>
+            </button>
+
+            <!-- COMPONENT: button-secondary -->
+            <button id="paste-address-btn" data-component-id="button-secondary" data-component-type="button" data-component-variant="secondary" type="button" class="sm:col-span-4 inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-md rounded bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-light-primary focus-visible:ring-offset-2 transition-colors duration-state-change ease-state-change cursor-pointer">
+              <span class="material-symbols-outlined text-body-md text-light-on-surface-variant" aria-hidden="true">content_paste</span>
+              <span class="font-label text-label-lg" data-design-text-token="label-lg">Paste address</span>
+            </button>
+          </div>
+
+          <p id="viewer-status" class="font-body text-body-sm text-light-on-surface-variant text-pretty" data-design-text-token="body-sm">
+            Connect only to a computer you own or have permission to use.
+          </p>
+        </section>
+
+        <!-- Saved Computers -->
+        <section class="flex flex-col gap-gutter-sm pt-gutter-sm border-t border-light-surface-container">
+          <div class="flex items-center justify-between">
+            <span class="font-label text-label-md text-light-on-surface" data-design-text-token="label-md">Saved computers</span>
+          </div>
+
+          <div id="saved-computers" class="w-full min-h-24 rounded border border-light-outline-variant bg-light-surface-container-lowest flex flex-col items-center justify-center gap-gutter-xs p-gutter-lg text-center">
+            <span class="material-symbols-outlined text-headline-md text-light-on-surface-variant" aria-hidden="true">devices</span>
+            <p class="font-body text-body-md text-light-on-surface-variant" data-design-text-token="body-md">No saved computers yet.</p>
+          </div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  
+
+
+<!--BRIDGE--></body></html>

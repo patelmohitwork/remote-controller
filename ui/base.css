@@ -1,0 +1,9 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+.material-symbols-outlined {font-family:'Material Symbols Outlined';font-weight:400;font-style:normal;display:inline-block;width:1em;height:1em;line-height:1!important;overflow:hidden;white-space:nowrap;direction:ltr;font-feature-settings:'liga';-webkit-font-feature-settings:'liga';vertical-align:middle}
+[hidden]{display:none!important}
+body{margin:0}
+button:disabled{opacity:.6;cursor:not-allowed}
+#address-list{max-height:184px;overflow-y:auto}
+#saved-computers{max-height:200px;overflow-y:auto}

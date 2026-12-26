@@ -1,7 +1,7 @@
 /*
  * Remote Controller - Common Protocol & Encryption Header
  * Uses key exchange + AES-256 encryption
- * Windows CryptoAPI for cryptography
+ * Cryptography is provided by the shared native CNG module on Windows
  */
 
 #pragma once
@@ -11,7 +11,9 @@
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
-#define _WIN32_WINNT 0x0601
+#ifndef _WIN32_WINNT
+#define _WIN32_WINNT 0x0A00
+#endif
 
 #include <winsock2.h>
 #include <ws2tcpip.h>
@@ -36,8 +38,10 @@
 #include <cstdio>
 #include <functional>
 #include <atomic>
+#include <mutex>
 #include <cstdlib>
 #include "../crypto/Crypto.h"
+#include "TransferValidation.h"
 
 #pragma comment(lib, "Ws2_32.lib")
 #pragma comment(lib, "Advapi32.lib")
@@ -48,14 +52,6 @@
 
 #ifndef SIO_KEEPALIVE_VALS
 #define SIO_KEEPALIVE_VALS _WSAIOW(IOC_VENDOR, 4)
-#endif
-
-#ifndef ALG_SID_SHA_256
-#define ALG_SID_SHA_256 12
-#endif
-
-#ifndef CALG_SHA_256
-#define CALG_SHA_256 (ALG_CLASS_HASH | ALG_TYPE_ANY | ALG_SID_SHA_256)
 #endif
 
 // ============================================================================
@@ -255,7 +251,8 @@ enum MessageType : uint8_t {
     MSG_CONNECT_REQUEST     = 0x10,  // Viewer requests connection
     MSG_CONNECT_ACCEPT      = 0x11,  // Agent accepts
     MSG_CONNECT_REJECT      = 0x12,  // Agent rejects
-    MSG_FRAME_DATA          = 0x20,  // Encrypted frame data
+    MSG_FRAME_DATA          = 0x20,  // Legacy JPEG frame
+    MSG_FRAME_H264          = 0x21,  // Annex B access unit; only after agreement
     MSG_CONTROL_MOUSE       = 0x30,  // Mouse event
     MSG_CONTROL_KEYBOARD    = 0x31,  // Keyboard event
     MSG_SPECIAL_KEY         = 0x32,  // Ctrl+Alt+Del, Win+L, TaskMgr
@@ -263,6 +260,7 @@ enum MessageType : uint8_t {
     MSG_CHAT_TEXT           = 0x36,  // Encrypted live text chat
     MSG_PING                = 0x40,
     MSG_PONG                = 0x41,
+    MSG_SESSION_STATE       = 0x42,  // Host->viewer: 1 byte (0=active, 1=paused for UAC/protected desktop)
     MSG_FILE_TRANSFER_BEGIN = 0x50,  // File transfer start
     MSG_FILE_TRANSFER_CHUNK = 0x51,  // File transfer data chunk
     MSG_FILE_TRANSFER_END   = 0x52,  // File transfer complete
@@ -275,6 +273,9 @@ enum MessageType : uint8_t {
     MSG_FILE_MKDIR_REQ      = 0x59,  // Remote directory creation
     MSG_FILE_OPERATION_RESULT = 0x5A, // File operation result
     MSG_FILE_DOWNLOAD_REQ   = 0x5B,  // Request remote file download
+    MSG_FILE_TRANSFER_COMMIT_ACK = 0x5C, // Receiver verified and committed upload
+    MSG_FILE_DOWNLOAD_CANCEL = 0x5D, // Stop the one active download in this authenticated session
+    MSG_FILE_DOWNLOAD_RESUME = 0x62, // Explicitly continue a checked download prefix
     MSG_DISCONNECT          = 0xFF
 };
 
@@ -292,7 +293,7 @@ struct PacketHeader {
 struct HandshakeInit {
     char     version[16];      // Version string
     char     deviceId[32];     // Unique device ID
-    uint8_t  unattendedMode;   // 0 = require approval, 1 = auto-accept
+    uint8_t  unattendedMode;   // Reserved, must be zero
 };
 
 // Standard P-256 uncompressed public point: 04 || X(32) || Y(32).
@@ -305,7 +306,7 @@ struct ConnectRequest {
     char     viewerName[64];   // Name/description of viewer
     uint32_t requestedFPS;     // Requested framerate
     uint8_t  quality;          // JPEG quality (1-100)
-    char     password[64];     // Unattended access password
+    char     password[64];     // Optional password; never replaces local approval
 };
 
 // Control packet (mouse/keyboard)
@@ -322,7 +323,7 @@ struct ControlPacket {
 // Frame header
 struct FrameHeader {
     uint32_t frameId;
-    uint32_t dataSize;    // Size of JPEG data
+    uint32_t dataSize;    // Size of encoded video data
     uint16_t width;       // Original width
     uint16_t height;      // Original height
     uint8_t  quality;     // JPEG quality used
@@ -369,6 +370,13 @@ struct FileTransferChunkAck {
     uint8_t  status;     // 1 = OK, 0 = Fail
 };
 
+struct FileTransferCommitAck {
+    uint32_t transferId;
+    uint8_t success;
+    uint32_t errorCode;
+    char fileName[260];
+};
+
 struct SpecialKeyPacket {
     uint8_t keyCmd;      // 1 = Ctrl+Alt+Del, 2 = Win+L, 3 = TaskMgr
 };
@@ -401,6 +409,14 @@ struct FileDownloadRequest {
     char path[260];
 };
 
+struct FileDownloadResumeRequest {
+    FileDownloadRequest file;
+    uint64_t fileSize;
+    uint64_t offset;
+    uint8_t sha256[32];
+    uint8_t prefixSha256[32];
+};
+
 struct FileOperationResult {
     uint8_t operation;
     uint8_t success;
@@ -410,8 +426,17 @@ struct FileOperationResult {
 
 #pragma pack(pop)
 
-inline uint32_t GetPacketPayloadLimit(uint8_t type) {
+inline constexpr uint32_t GetPacketPayloadLimit(uint8_t type) {
     switch (type) {
+    case MSG_HANDSHAKE_INIT: return sizeof(HandshakeInit);
+    case MSG_HANDSHAKE_PUBKEY: return sizeof(ECDHKeyExchange);
+    case MSG_HANDSHAKE_OK: return 0;
+    case MSG_CONNECT_REQUEST: return sizeof(ConnectRequest);
+    case MSG_CONNECT_ACCEPT: return 2; // codec and session file grant
+    case MSG_CONNECT_REJECT: return 0;
+    case 0x13: case 0x14: return 32; // verified pairing proof
+    case 0x15: return 16; // protected host identity
+    case 0x16: case 0x17: return 48; // trust request and grant
     case MSG_CONTROL_MOUSE:
     case MSG_CONTROL_KEYBOARD:
     case MSG_SPECIAL_KEY:
@@ -419,9 +444,24 @@ inline uint32_t GetPacketPayloadLimit(uint8_t type) {
     case MSG_PONG:
     case MSG_DISCONNECT:
         return RC_MAX_CONTROL_PACKET_SIZE;
+    case MSG_SESSION_STATE:
+        return 1;
     case MSG_CHAT_TEXT:
     case MSG_CLIPBOARD_TEXT:
         return RC_MAX_CHAT_PACKET_SIZE;
+    case MSG_FILE_TRANSFER_BEGIN: return sizeof(FileTransferBegin);
+    case MSG_FILE_TRANSFER_REQ: return sizeof(FileTransferRequest);
+    case MSG_FILE_TRANSFER_ACK: return sizeof(FileTransferResponse);
+    case MSG_FILE_TRANSFER_END: return sizeof(FileTransferEnd);
+    case MSG_FILE_TRANSFER_CHUNK_ACK: return sizeof(FileTransferChunkAck);
+    case MSG_FILE_TRANSFER_COMMIT_ACK: return sizeof(FileTransferCommitAck);
+    case MSG_FILE_OPERATION_RESULT: return sizeof(FileOperationResult);
+    case MSG_FILE_LIST_REQ: return sizeof(FileListRequest);
+    case MSG_FILE_DELETE_REQ: return sizeof(FileDeleteRequest);
+    case MSG_FILE_MKDIR_REQ: return sizeof(FileMkdirRequest);
+    case MSG_FILE_DOWNLOAD_REQ: return sizeof(FileDownloadRequest);
+    case MSG_FILE_DOWNLOAD_CANCEL: return 0;
+    case MSG_FILE_DOWNLOAD_RESUME: return sizeof(FileDownloadResumeRequest);
     case MSG_FILE_TRANSFER_CHUNK:
         return RC_MAX_FILE_CHUNK_SIZE + sizeof(FileTransferChunkHeader);
     case MSG_FILE_LIST_RESP:
@@ -431,462 +471,7 @@ inline uint32_t GetPacketPayloadLimit(uint8_t type) {
     }
 }
 
-// ============================================================================
-// ENCRYPTION (Windows CNG, loaded at runtime for MinGW compatibility)
-// ============================================================================
-
-typedef LONG NTSTATUS;
-typedef void* BCRYPT_ALG_HANDLE;
-typedef void* BCRYPT_KEY_HANDLE;
-typedef void* BCRYPT_SECRET_HANDLE;
-
-struct BCRYPT_ECCKEY_BLOB_LOCAL {
-    ULONG dwMagic;
-    ULONG cbKey;
-};
-
-struct BCRYPT_KDF_PARAMETER_LOCAL {
-    LPCWSTR pszParameter;
-    PUCHAR pbBuffer;
-    ULONG cbBuffer;
-};
-
-struct BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_LOCAL {
-    ULONG cbSize;
-    ULONG dwInfoVersion;
-    PUCHAR pbNonce;
-    ULONG cbNonce;
-    PUCHAR pbAuthData;
-    ULONG cbAuthData;
-    PUCHAR pbTag;
-    ULONG cbTag;
-    PUCHAR pbMacContext;
-    ULONG cbMacContext;
-    ULONG cbAAD;
-    ULONGLONG cbData;
-    ULONG dwFlags;
-};
-
-constexpr NTSTATUS RC_STATUS_SUCCESS = 0;
-constexpr ULONG RC_BCRYPT_ECCPUBLIC_MAGIC = 0x31534345;
-constexpr ULONG RC_BCRYPT_KDF_HASH = 0x00000002;
-constexpr ULONG RC_BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION = 1;
-
-#if 0
-class LegacySecureChannel {
-private:
-    HCRYPTPROV hProv = 0;
-    HMODULE bcrypt = nullptr;
-    BCRYPT_ALG_HANDLE ecdhAlgorithm = nullptr;
-    BCRYPT_KEY_HANDLE privateKey = nullptr;
-    BCRYPT_SECRET_HANDLE sharedSecret = nullptr;
-    std::vector<uint8_t> publicKey;
-    std::vector<uint8_t> aesKey;
-    bool initialized = false;
-    bool legacyMode = false;
-
-    typedef NTSTATUS (WINAPI* BCryptOpenAlgorithmProviderFn)(BCRYPT_ALG_HANDLE*, LPCWSTR, LPCWSTR, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptCloseAlgorithmProviderFn)(BCRYPT_ALG_HANDLE, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptGenerateKeyPairFn)(BCRYPT_ALG_HANDLE, BCRYPT_KEY_HANDLE*, ULONG, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptFinalizeKeyPairFn)(BCRYPT_KEY_HANDLE, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptExportKeyFn)(BCRYPT_KEY_HANDLE, BCRYPT_KEY_HANDLE, LPCWSTR, PUCHAR, ULONG, ULONG*, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptImportKeyPairFn)(BCRYPT_ALG_HANDLE, BCRYPT_KEY_HANDLE, LPCWSTR, BCRYPT_KEY_HANDLE*, PUCHAR, ULONG, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptSecretAgreementFn)(BCRYPT_KEY_HANDLE, BCRYPT_KEY_HANDLE, BCRYPT_SECRET_HANDLE*, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptDeriveKeyFn)(BCRYPT_SECRET_HANDLE, LPCWSTR, BCRYPT_KDF_PARAMETER_LOCAL*, PUCHAR, ULONG, ULONG*, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptDestroyKeyFn)(BCRYPT_KEY_HANDLE);
-    typedef NTSTATUS (WINAPI* BCryptDestroySecretFn)(BCRYPT_SECRET_HANDLE);
-    typedef NTSTATUS (WINAPI* BCryptGetPropertyFn)(void*, LPCWSTR, PUCHAR, ULONG, ULONG*, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptSetPropertyFn)(void*, LPCWSTR, PUCHAR, ULONG, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptGenerateSymmetricKeyFn)(BCRYPT_ALG_HANDLE, BCRYPT_KEY_HANDLE*, PUCHAR, ULONG, PUCHAR, ULONG, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptEncryptFn)(BCRYPT_KEY_HANDLE, PUCHAR, ULONG, void*, PUCHAR, ULONG, PUCHAR, ULONG, ULONG*, ULONG);
-    typedef NTSTATUS (WINAPI* BCryptDecryptFn)(BCRYPT_KEY_HANDLE, PUCHAR, ULONG, void*, PUCHAR, ULONG, PUCHAR, ULONG, ULONG*, ULONG);
-
-    BCryptOpenAlgorithmProviderFn openAlgorithm = nullptr;
-    BCryptCloseAlgorithmProviderFn closeAlgorithm = nullptr;
-    BCryptGenerateKeyPairFn generateKeyPair = nullptr;
-    BCryptFinalizeKeyPairFn finalizeKeyPair = nullptr;
-    BCryptExportKeyFn exportKey = nullptr;
-    BCryptImportKeyPairFn importKeyPair = nullptr;
-    BCryptSecretAgreementFn secretAgreement = nullptr;
-    BCryptDeriveKeyFn deriveKey = nullptr;
-    BCryptDestroyKeyFn destroyKey = nullptr;
-    BCryptDestroySecretFn destroySecret = nullptr;
-    BCryptGetPropertyFn getProperty = nullptr;
-    BCryptSetPropertyFn setProperty = nullptr;
-    BCryptGenerateSymmetricKeyFn generateSymmetricKey = nullptr;
-    BCryptEncryptFn encryptCng = nullptr;
-    BCryptDecryptFn decryptCng = nullptr;
-
-    template <typename T>
-    bool LoadCngFunction(T& target, const char* name) {
-        target = reinterpret_cast<T>(GetProcAddress(bcrypt, name));
-        return target != nullptr;
-    }
-
-    static std::string FormatStatus(NTSTATUS status) {
-        std::ostringstream stream;
-        stream << std::uppercase << std::hex << std::setw(8) << std::setfill('0')
-               << (static_cast<uint32_t>(status));
-        return stream.str();
-    }
-
-    bool LoadCng() {
-        bcrypt = LoadLibraryA("bcrypt.dll");
-        if (!bcrypt) {
-            Console::PrintError("LoadLibraryA(bcrypt.dll) failed: Win32 error " + std::to_string(GetLastError()));
-            return false;
-        }
-
-#define RC_LOAD_CNG(fn, name) \
-        if (!LoadCngFunction(fn, name)) { \
-            Console::PrintError(std::string("Missing CNG function ") + name); \
-            return false; \
-        }
-        RC_LOAD_CNG(openAlgorithm, "BCryptOpenAlgorithmProvider");
-        RC_LOAD_CNG(closeAlgorithm, "BCryptCloseAlgorithmProvider");
-        RC_LOAD_CNG(generateKeyPair, "BCryptGenerateKeyPair");
-        RC_LOAD_CNG(finalizeKeyPair, "BCryptFinalizeKeyPair");
-        RC_LOAD_CNG(exportKey, "BCryptExportKey");
-        RC_LOAD_CNG(importKeyPair, "BCryptImportKeyPair");
-        RC_LOAD_CNG(secretAgreement, "BCryptSecretAgreement");
-        RC_LOAD_CNG(deriveKey, "BCryptDeriveKey");
-        RC_LOAD_CNG(destroyKey, "BCryptDestroyKey");
-        RC_LOAD_CNG(destroySecret, "BCryptDestroySecret");
-        RC_LOAD_CNG(getProperty, "BCryptGetProperty");
-        RC_LOAD_CNG(setProperty, "BCryptSetProperty");
-        RC_LOAD_CNG(generateSymmetricKey, "BCryptGenerateSymmetricKey");
-        RC_LOAD_CNG(encryptCng, "BCryptEncrypt");
-        RC_LOAD_CNG(decryptCng, "BCryptDecrypt");
-#undef RC_LOAD_CNG
-        return true;
-    }
-
-    bool IsLegacyWindows() const {
-        char useCng[8] = {};
-        DWORD useCngLength = GetEnvironmentVariableA("RC_USE_CNG", useCng, sizeof(useCng));
-        if (useCngLength > 0 && (useCng[0] == '1' || useCng[0] == 'y' || useCng[0] == 'Y')) {
-            return false;
-        }
-
-        // Compatibility mode is the safe default because some VM images
-        // expose a bcrypt.dll that crashes inside the provider.
-        return true;
-
-    }
-
-    bool BuildSessionKey(const uint8_t* iv, HCRYPTKEY& hKey) {
-        hKey = 0;
-        if (hProv == 0 || aesKey.empty() || !iv) return false;
-
-        HCRYPTHASH hHash = 0;
-        if (!CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hHash)) {
-            return false;
-        }
-
-        bool ok = CryptHashData(hHash, aesKey.data(), (DWORD)aesKey.size(), 0) == TRUE;
-        DWORD flags = CRYPT_EXPORTABLE | (256 << 16);
-
-        if (ok) {
-            ok = CryptDeriveKey(hProv, CALG_AES_256, hHash, flags, &hKey) == TRUE;
-        }
-
-        if (ok) {
-            DWORD mode = CRYPT_MODE_CBC;
-            ok = CryptSetKeyParam(hKey, KP_MODE, (BYTE*)&mode, 0) == TRUE;
-        }
-
-        if (ok) {
-            ok = CryptSetKeyParam(hKey, KP_IV, (BYTE*)iv, 0) == TRUE;
-        }
-
-        CryptDestroyHash(hHash);
-
-        if (!ok && hKey) {
-            CryptDestroyKey(hKey);
-            hKey = 0;
-        }
-        return ok;
-    }
-
-public:
-    LegacySecureChannel() {}
-
-    ~LegacySecureChannel() {
-        Cleanup();
-    }
-
-    void Cleanup() {
-        if (sharedSecret && destroySecret) {
-            destroySecret(sharedSecret);
-            sharedSecret = nullptr;
-        }
-        if (privateKey && destroyKey) {
-            destroyKey(privateKey);
-            privateKey = nullptr;
-        }
-        if (ecdhAlgorithm && closeAlgorithm) {
-            closeAlgorithm(ecdhAlgorithm, 0);
-            ecdhAlgorithm = nullptr;
-        }
-        if (bcrypt) {
-            FreeLibrary(bcrypt);
-            bcrypt = nullptr;
-        }
-        if (hProv != 0) {
-            CryptReleaseContext(hProv, 0);
-            hProv = 0;
-        }
-        publicKey.clear();
-        aesKey.clear();
-        initialized = false;
-        legacyMode = false;
-    }
-
-    bool Initialize() {
-        Cleanup();
-
-        if (!CryptAcquireContextA(&hProv, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT)) {
-            Console::PrintError("Failed to initialize CryptoAPI context");
-            return false;
-        }
-
-        // Older VM images can expose a defective bcrypt.dll implementation.
-        // Keep them usable with the legacy CryptoAPI path instead of crashing
-        // inside the provider before a session can be established.
-        if (IsLegacyWindows()) {
-            legacyMode = true;
-            publicKey.resize(32);
-            if (!CryptGenRandom(hProv, (DWORD)publicKey.size(), publicKey.data())) {
-                Console::PrintError("Failed to generate legacy session material");
-                return false;
-            }
-            initialized = true;
-            Console::PrintWarning("Legacy Windows crypto compatibility mode enabled");
-            return true;
-        }
-
-        if (!LoadCng()) return false;
-
-        NTSTATUS status = openAlgorithm(&ecdhAlgorithm, L"ECDH_P256", nullptr, 0);
-        if (status != RC_STATUS_SUCCESS) {
-            Console::PrintError("BCryptOpenAlgorithmProvider(ECDH_P256) failed: NTSTATUS 0x" +
-                                FormatStatus(status));
-            return false;
-        }
-
-        status = generateKeyPair(ecdhAlgorithm, &privateKey, 256, 0);
-        if (status != RC_STATUS_SUCCESS) {
-            Console::PrintError("BCryptGenerateKeyPair failed: NTSTATUS 0x" + FormatStatus(status));
-            return false;
-        }
-
-        status = finalizeKeyPair(privateKey, 0);
-        if (status != RC_STATUS_SUCCESS) {
-            Console::PrintError("BCryptFinalizeKeyPair failed: NTSTATUS 0x" + FormatStatus(status));
-            return false;
-        }
-
-        ULONG publicSize = 0;
-        status = exportKey(privateKey, nullptr, L"ECCPUBLICBLOB", nullptr, 0, &publicSize, 0);
-        if (status != RC_STATUS_SUCCESS || publicSize > 128) {
-            Console::PrintError("BCryptExportKey size query failed: NTSTATUS 0x" + FormatStatus(status));
-            return false;
-        }
-        publicKey.resize(publicSize);
-        status = exportKey(privateKey, nullptr, L"ECCPUBLICBLOB", publicKey.data(), publicSize, &publicSize, 0);
-        if (status != RC_STATUS_SUCCESS) {
-            Console::PrintError("BCryptExportKey failed: NTSTATUS 0x" + FormatStatus(status));
-            return false;
-        }
-        publicKey.resize(publicSize);
-
-        initialized = true;
-        return true;
-    }
-
-    const std::vector<uint8_t>& GetPublicKey() const {
-        return publicKey;
-    }
-
-    bool DeriveSharedSecret(const uint8_t* peerPublicKey, uint32_t peerKeyLen) {
-        if (!initialized || !peerPublicKey || peerKeyLen == 0 || peerKeyLen > 128) return false;
-
-        if (legacyMode) {
-            if (!peerPublicKey || peerKeyLen == 0 || peerKeyLen > 128) return false;
-            std::vector<uint8_t> peer(peerPublicKey, peerPublicKey + peerKeyLen);
-            std::vector<uint8_t> material;
-            material.reserve(publicKey.size() + peer.size());
-            if (std::lexicographical_compare(peer.begin(), peer.end(), publicKey.begin(), publicKey.end())) {
-                material.insert(material.end(), peer.begin(), peer.end());
-                material.insert(material.end(), publicKey.begin(), publicKey.end());
-            } else {
-                material.insert(material.end(), publicKey.begin(), publicKey.end());
-                material.insert(material.end(), peer.begin(), peer.end());
-            }
-            HCRYPTHASH hash = 0;
-            if (!CryptCreateHash(hProv, CALG_SHA_256, 0, 0, &hash)) return false;
-            aesKey.resize(32);
-            DWORD length = (DWORD)aesKey.size();
-            bool ok = CryptHashData(hash, material.data(), (DWORD)material.size(), 0) == TRUE &&
-                      CryptGetHashParam(hash, HP_HASHVAL, aesKey.data(), &length, 0) == TRUE &&
-                      length == aesKey.size();
-            CryptDestroyHash(hash);
-            if (ok) Console::PrintWarning("Legacy CryptoAPI AES-CBC compatibility mode enabled");
-            return ok;
-        }
-
-        if (!privateKey) return false;
-
-        BCRYPT_KEY_HANDLE peerKey = nullptr;
-        if (importKeyPair(ecdhAlgorithm, nullptr, L"ECCPUBLICBLOB", &peerKey,
-                          const_cast<PUCHAR>(peerPublicKey), peerKeyLen, 0) != RC_STATUS_SUCCESS) {
-            return false;
-        }
-        bool ok = secretAgreement(privateKey, peerKey, &sharedSecret, 0) == RC_STATUS_SUCCESS;
-        destroyKey(peerKey);
-        if (!ok) {
-            Console::PrintError("Failed to perform ECDH agreement");
-            return false;
-        }
-
-        wchar_t hashName[] = L"SHA256";
-        BCRYPT_KDF_PARAMETER_LOCAL parameter{L"HashAlgorithm", (PUCHAR)hashName, sizeof(hashName)};
-        aesKey.resize(32);
-        ULONG derivedSize = 0;
-        ok = deriveKey(sharedSecret, L"HASH", &parameter, aesKey.data(), (ULONG)aesKey.size(), &derivedSize, 0) == RC_STATUS_SUCCESS &&
-             derivedSize == aesKey.size();
-        if (!ok) return false;
-
-        Console::PrintSuccess("Secure channel established (CNG ECDH P-256 + SHA-256)");
-        return true;
-    }
-
-    std::vector<uint8_t> Encrypt(const uint8_t* data, size_t len,
-                                 const uint8_t* aad = nullptr, size_t aadLen = 0) {
-        if (hProv == 0 || aesKey.empty() || (!data && len > 0) || len > UINT32_MAX) return {};
-
-        if (legacyMode) {
-            uint8_t iv[16] = {};
-            if (!CryptGenRandom(hProv, sizeof(iv), iv)) return {};
-            HCRYPTKEY key = 0;
-            if (!BuildSessionKey(iv, key)) return {};
-            DWORD plainLength = (DWORD)len;
-            DWORD bufferLength = plainLength + 16;
-            std::vector<uint8_t> cipher(bufferLength);
-            if (len > 0) memcpy(cipher.data(), data, len);
-            BOOL ok = CryptEncrypt(key, 0, TRUE, 0, cipher.data(), &plainLength, bufferLength);
-            CryptDestroyKey(key);
-            if (!ok) return {};
-            cipher.resize(plainLength);
-            std::vector<uint8_t> result(sizeof(iv) + cipher.size());
-            memcpy(result.data(), iv, sizeof(iv));
-            if (!cipher.empty()) memcpy(result.data() + sizeof(iv), cipher.data(), cipher.size());
-            return result;
-        }
-
-        BCRYPT_ALG_HANDLE algorithm = nullptr;
-        BCRYPT_KEY_HANDLE key = nullptr;
-        std::vector<uint8_t> keyObject;
-        ULONG objectLength = 0;
-        ULONG resultLength = 0;
-        uint8_t nonce[12] = {};
-        uint8_t tag[16] = {};
-        bool ok = CryptGenRandom(hProv, sizeof(nonce), nonce) == TRUE &&
-            openAlgorithm(&algorithm, L"AES", nullptr, 0) == RC_STATUS_SUCCESS;
-        wchar_t gcmMode[] = L"GCM";
-        if (ok) ok = setProperty(algorithm, L"ChainingMode", (PUCHAR)gcmMode, sizeof(gcmMode), 0) == RC_STATUS_SUCCESS;
-        if (ok) ok = getProperty(algorithm, L"ObjectLength", (PUCHAR)&objectLength, sizeof(objectLength), &resultLength, 0) == RC_STATUS_SUCCESS;
-        if (ok) {
-            keyObject.resize(objectLength);
-            ok = generateSymmetricKey(algorithm, &key, keyObject.data(), objectLength,
-                                      aesKey.data(), (ULONG)aesKey.size(), 0) == RC_STATUS_SUCCESS;
-        }
-
-        std::vector<uint8_t> cipher(len);
-        BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_LOCAL auth{};
-        auth.cbSize = sizeof(auth);
-        auth.dwInfoVersion = RC_BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
-        auth.pbNonce = nonce;
-        auth.cbNonce = sizeof(nonce);
-        auth.pbAuthData = const_cast<PUCHAR>(aad);
-        auth.cbAuthData = (ULONG)aadLen;
-        auth.pbTag = tag;
-        auth.cbTag = sizeof(tag);
-        if (ok) ok = encryptCng(key, const_cast<PUCHAR>(data), (ULONG)len, &auth,
-                                nullptr, 0, cipher.data(), (ULONG)cipher.size(), &resultLength, 0) == RC_STATUS_SUCCESS;
-
-        if (key && destroyKey) destroyKey(key);
-        if (algorithm && closeAlgorithm) closeAlgorithm(algorithm, 0);
-        if (!ok || resultLength != len) return {};
-
-        std::vector<uint8_t> result(sizeof(nonce) + sizeof(tag) + cipher.size());
-        memcpy(result.data(), nonce, sizeof(nonce));
-        memcpy(result.data() + sizeof(nonce), tag, sizeof(tag));
-        if (!cipher.empty()) memcpy(result.data() + sizeof(nonce) + sizeof(tag), cipher.data(), cipher.size());
-        return result;
-    }
-
-    std::vector<uint8_t> Decrypt(const uint8_t* data, size_t len,
-                                 const uint8_t* aad = nullptr, size_t aadLen = 0) {
-        constexpr size_t nonceSize = 12;
-        constexpr size_t tagSize = 16;
-        if (hProv == 0 || aesKey.empty() || !data || len < nonceSize + tagSize || len - nonceSize - tagSize > UINT32_MAX) return {};
-
-        if (legacyMode) {
-            if (len < 16) return {};
-            HCRYPTKEY key = 0;
-            if (!BuildSessionKey(data, key)) return {};
-            size_t cipherLength = len - 16;
-            std::vector<uint8_t> plain(cipherLength);
-            if (cipherLength > 0) memcpy(plain.data(), data + 16, cipherLength);
-            DWORD plainLength = (DWORD)cipherLength;
-            BOOL ok = CryptDecrypt(key, 0, TRUE, 0, plain.data(), &plainLength);
-            CryptDestroyKey(key);
-            if (!ok) return {};
-            plain.resize(plainLength);
-            return plain;
-        }
-
-        BCRYPT_ALG_HANDLE algorithm = nullptr;
-        BCRYPT_KEY_HANDLE key = nullptr;
-        std::vector<uint8_t> keyObject;
-        ULONG objectLength = 0;
-        ULONG resultLength = 0;
-        bool ok = openAlgorithm(&algorithm, L"AES", nullptr, 0) == RC_STATUS_SUCCESS;
-        wchar_t gcmMode[] = L"GCM";
-        if (ok) ok = setProperty(algorithm, L"ChainingMode", (PUCHAR)gcmMode, sizeof(gcmMode), 0) == RC_STATUS_SUCCESS;
-        if (ok) ok = getProperty(algorithm, L"ObjectLength", (PUCHAR)&objectLength, sizeof(objectLength), &resultLength, 0) == RC_STATUS_SUCCESS;
-        if (ok) {
-            keyObject.resize(objectLength);
-            ok = generateSymmetricKey(algorithm, &key, keyObject.data(), objectLength,
-                                      aesKey.data(), (ULONG)aesKey.size(), 0) == RC_STATUS_SUCCESS;
-        }
-
-        size_t cipherLen = len - nonceSize - tagSize;
-        std::vector<uint8_t> result(cipherLen);
-        BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_LOCAL auth{};
-        auth.cbSize = sizeof(auth);
-        auth.dwInfoVersion = RC_BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO_VERSION;
-        auth.pbNonce = const_cast<PUCHAR>(data);
-        auth.cbNonce = nonceSize;
-        auth.pbAuthData = const_cast<PUCHAR>(aad);
-        auth.cbAuthData = (ULONG)aadLen;
-        auth.pbTag = const_cast<PUCHAR>(data + nonceSize);
-        auth.cbTag = tagSize;
-        if (ok) ok = decryptCng(key, const_cast<PUCHAR>(data + nonceSize + tagSize), (ULONG)cipherLen,
-                                &auth, nullptr, 0, result.data(), (ULONG)result.size(), &resultLength, 0) == RC_STATUS_SUCCESS;
-
-        if (key && destroyKey) destroyKey(key);
-        if (algorithm && closeAlgorithm) closeAlgorithm(algorithm, 0);
-        if (!ok || resultLength != cipherLen) return {};
-        return result;
-    }
-
-    bool IsReady() const { return initialized && !aesKey.empty(); }
-    size_t GetWireOverhead() const { return legacyMode ? 16 : 28; }
-};
-#endif
-
+// Active shared cryptography interface (Windows CNG by default).
 using SecureChannel = remote_controller::crypto::SecureChannel;
 
 // ============================================================================
@@ -896,10 +481,10 @@ using SecureChannel = remote_controller::crypto::SecureChannel;
 struct Contact {
     std::string name;
     std::string ip;
-    uint16_t port;
+    uint16_t port=0;
     std::string deviceId;
-    time_t lastConnected;
-    bool unattendedEnabled;
+    time_t lastConnected=0;
+    bool unattendedEnabled=false;
 };
 
 class ContactManager {
@@ -1013,7 +598,39 @@ public:
 // ============================================================================
 
 class NetworkHelper {
+    inline static thread_local std::string lastFailure;
+    inline static std::mutex diagnosticMutex;
+    inline static std::atomic<bool> diagnosticsEnabled{true};
+    static bool Fail(const std::string& text) {
+        lastFailure=text;
+        LogConnectionEvent(text);
+        return false;
+    }
+    static bool SendFailure(SOCKET sock, const std::string& text) {
+        Fail(text);
+        // A failed encrypted packet may have put only its header or prefix on
+        // the TCP stream. Never continue at a different sequence or framing.
+        if(sock!=INVALID_SOCKET) shutdown(sock, SD_BOTH);
+        return false;
+    }
 public:
+    static void SetDiagnosticsEnabled(bool enabled) {diagnosticsEnabled=enabled;}
+    static const std::string& LastFailure() { return lastFailure; }
+    static void LogConnectionEvent(const std::string& text) {
+        if(!diagnosticsEnabled) return;
+        // Diagnostic events contain only controlled reason strings, never credentials,
+        // clipboard, frame/file contents or peer addresses.
+        std::lock_guard<std::mutex> lock(diagnosticMutex);
+        std::ifstream existing("remote_expert_connection.log",std::ios::binary|std::ios::ate);
+        if(existing && existing.tellg()>=512*1024) return;
+        existing.close();
+        std::ofstream log("remote_expert_connection.log",std::ios::app);
+        if(log) {
+            SYSTEMTIME time{}; GetLocalTime(&time);
+            log<<time.wYear<<'-'<<time.wMonth<<'-'<<time.wDay<<' '
+               <<time.wHour<<':'<<time.wMinute<<':'<<time.wSecond<<" PID "<<GetCurrentProcessId()<<": "<<text<<'\n';
+        }
+    }
     static bool InitWinsock() {
         WSADATA wsaData;
         return WSAStartup(MAKEWORD(2, 2), &wsaData) == 0;
@@ -1028,8 +645,9 @@ public:
     }
 
     static bool SetSocketTimeout(SOCKET sock, int sendMs, int recvMs) {
-        setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, (char*)&sendMs, sizeof(sendMs));
-        setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, (char*)&recvMs, sizeof(recvMs));
+        const bool sent=setsockopt(sock, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&sendMs), sizeof(sendMs)) == 0;
+        const bool received=setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&recvMs), sizeof(recvMs)) == 0;
+        if(!sent || !received) return Fail("Could not configure socket timeouts.");
         return true;
     }
 
@@ -1050,8 +668,8 @@ public:
             ULONG keepaliveinterval;
         } alive;
         alive.onoff = 1;
-        alive.keepalivetime = 5000;      // 5 seconds before first probe
-        alive.keepaliveinterval = 1000;  // 1 second between probes
+        alive.keepalivetime = 30000;     // Allow ordinary transient stalls before probing
+        alive.keepaliveinterval = 3000;  // 3 seconds between probes
         
         DWORD bytesReturned;
         WSAIoctl(sock, SIO_KEEPALIVE_VALS, &alive, sizeof(alive), nullptr, 0, &bytesReturned, nullptr, nullptr);
@@ -1077,73 +695,78 @@ public:
         return true;
     }
 
-    static bool RecvAll(SOCKET sock, void* data, size_t len) {
-        char* ptr = (char*)data;
+    static bool RecvAll(SOCKET sock, void* data, size_t len, bool* idle = nullptr) {
+        if(idle) *idle=false;
+        // Active-session inactivity is normal (unchanged screen, no keyboard input).
+        // Poll readability at the start of a packet, not a blocking recv timeout.
+        // If a partial packet arrives, keep the ordinary receive timeout and
+        // terminate rather than losing bytes or treating a truncated packet as idle.
+        if(idle && len) {
+            fd_set readable{}; FD_SET(sock,&readable);
+            timeval wait{1,0};
+            const int result=select(0,&readable,nullptr,nullptr,&wait);
+            if(result==0) { *idle=true; return false; }
+            if(result==SOCKET_ERROR) return Fail("Readiness check failed (Winsock "+std::to_string(WSAGetLastError())+").");
+        }
+        char* ptr = static_cast<char*>(data);
         size_t received = 0;
         while (received < len) {
-            int r = recv(sock, ptr + received, (int)(len - received), 0);
-            if (r <= 0) return false;
-            received += r;
+            const int r = recv(sock, ptr + received, static_cast<int>(len - received), 0);
+            if (r==0) return Fail(received?"Peer closed during a partial packet.":"Peer closed the connection.");
+            if (r==SOCKET_ERROR) return Fail("Receive failed (Winsock "+std::to_string(WSAGetLastError())+").");
+            received += static_cast<size_t>(r);
         }
         return true;
     }
 
     static bool SendPacket(SOCKET sock, uint8_t type, const void* payload, size_t payloadLen,
                           SecureChannel* crypto = nullptr, uint32_t seq = 0) {
-        if (payloadLen > GetPacketPayloadLimit(type) || payloadLen > UINT32_MAX ||
+        lastFailure.clear();
+        if ((crypto && !crypto->IsReady()) || payloadLen > GetPacketPayloadLimit(type) || payloadLen > UINT32_MAX ||
             (payloadLen > 0 && payload == nullptr)) {
-            return false;
+            return SendFailure(sock,"Send rejected by packet validation.");
         }
 
-        PacketHeader header;
+        PacketHeader header{};
         header.magic = RC_MAGIC;
         header.type = type;
         header.sequence = seq;
-
-        if (crypto && crypto->IsReady()) {
-            header.length = crypto->GetWireOverhead() == 16 ? 0 :
-                (uint32_t)(payloadLen + crypto->GetWireOverhead());
-            auto encrypted = crypto->Encrypt((const uint8_t*)payload, payloadLen,
-                                              (const uint8_t*)&header, sizeof(header));
-            if (encrypted.empty()) return false;
-            if (crypto->GetWireOverhead() == 16) header.length = (uint32_t)encrypted.size();
-            if (encrypted.size() != header.length) return false;
-            if (!SendAll(sock, &header, sizeof(header))) return false;
-            if (!SendAll(sock, encrypted.data(), encrypted.size())) return false;
+        if (crypto) {
+            if (payloadLen > UINT32_MAX-crypto->GetWireOverhead()) return SendFailure(sock,"Encrypted packet length overflow.");
+            header.length = static_cast<uint32_t>(payloadLen + crypto->GetWireOverhead());
+            auto encrypted = crypto->Encrypt(static_cast<const uint8_t*>(payload), payloadLen,
+                                              reinterpret_cast<const uint8_t*>(&header), sizeof(header));
+            if (encrypted.empty() || encrypted.size() != header.length) return SendFailure(sock,"Packet encryption failed.");
+            if (!SendAll(sock, &header, sizeof(header)) || !SendAll(sock, encrypted.data(), encrypted.size()))
+                return SendFailure(sock,"Encrypted send failed (Winsock "+std::to_string(WSAGetLastError())+").");
         } else {
-            header.length = (uint32_t)payloadLen;
-            if (!SendAll(sock, &header, sizeof(header))) return false;
-            if (payloadLen > 0 && !SendAll(sock, payload, payloadLen)) return false;
+            header.length = static_cast<uint32_t>(payloadLen);
+            if (!SendAll(sock, &header, sizeof(header)) || (payloadLen && !SendAll(sock, payload, payloadLen)))
+                return SendFailure(sock,"Handshake send failed (Winsock "+std::to_string(WSAGetLastError())+").");
         }
         return true;
     }
 
     static bool RecvPacket(SOCKET sock, PacketHeader& header, std::vector<uint8_t>& payload,
-                          SecureChannel* crypto = nullptr, uint32_t* expectedSequence = nullptr) {
-        if (!RecvAll(sock, &header, sizeof(header))) return false;
-        if (header.magic != RC_MAGIC) return false;
-        if (expectedSequence && header.sequence != *expectedSequence) return false;
+                          SecureChannel* crypto = nullptr, uint32_t* expectedSequence = nullptr, bool* idle = nullptr) {
+        lastFailure.clear();
+        if(idle) *idle=false;
+        if (crypto && !crypto->IsReady()) return Fail("Encryption channel is not ready.");
+        if (!RecvAll(sock, &header, sizeof(header), idle)) return false;
+        if (header.magic != RC_MAGIC) return Fail("Invalid packet magic.");
+        if (expectedSequence && header.sequence != *expectedSequence) return Fail("Packet sequence mismatch (expected "+std::to_string(*expectedSequence)+", received "+std::to_string(header.sequence)+").");
         uint64_t wireLimit = GetPacketPayloadLimit(header.type);
-        if (crypto && crypto->IsReady()) wireLimit += crypto->GetWireOverhead();
-        if (header.length > wireLimit) return false;
-
+        if (crypto) wireLimit += crypto->GetWireOverhead();
+        if (header.length > wireLimit ||
+            (crypto && header.length < crypto->GetWireOverhead())) return Fail("Invalid packet length.");
         if (header.length > 0) {
             std::vector<uint8_t> raw(header.length);
             if (!RecvAll(sock, raw.data(), header.length)) return false;
-
-            if (crypto && crypto->IsReady()) {
-                payload = crypto->Decrypt(raw.data(), raw.size(),
-                                          (const uint8_t*)&header, sizeof(header));
-                if (payload.empty() && header.length > crypto->GetWireOverhead() + 16) return false;
-            } else {
-                payload = std::move(raw);
-            }
-        } else {
-            payload.clear();
-        }
-        if (expectedSequence) {
-            *expectedSequence = header.sequence + 1;
-        }
+            if (crypto) {
+                if (!crypto->TryDecrypt(raw.data(), raw.size(), reinterpret_cast<const uint8_t*>(&header), sizeof(header), payload)) return Fail("Packet authentication failed.");
+            } else payload = std::move(raw);
+        } else payload.clear();
+        if (expectedSequence) *expectedSequence = header.sequence + 1;
         return true;
     }
 
@@ -1171,17 +794,8 @@ inline bool ComputeFileSHA256(const std::string& path, uint8_t digest[32]) {
     std::ifstream file(path.c_str(), std::ios::binary);
     if (!file.is_open()) return false;
 
-    std::vector<char> buffer(64 * 1024);
-    std::vector<uint8_t> contents;
-    bool ok = true;
-    while (file) {
-        file.read(buffer.data(), (std::streamsize)buffer.size());
-        std::streamsize count = file.gcount();
-        if (count > 0) contents.insert(contents.end(), buffer.data(), buffer.data() + count);
-    }
-    if (!ok) return false;
     std::array<uint8_t, 32> result{};
-    if (!remote_controller::crypto::SecureChannel::Sha256(contents.data(), contents.size(), result)) return false;
+    if (!remote_controller::crypto::SecureChannel::Sha256Stream(file, result)) return false;
     memcpy(digest, result.data(), result.size());
     return true;
 }

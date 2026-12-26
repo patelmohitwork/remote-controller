@@ -1,0 +1,87 @@
+REMOTE EXPERT — native Windows x64, unified host + viewer
+========================================================
+Extract the whole ZIP into a folder you control. Quit older builds first.
+There is one agent EXE and one viewer EXE. Keep the three DLLs
+(RemoteCrypto.dll, RemoteImage.dll, openh264-7.dll) next to them.
+No webview, no cloud server, no added vendor SDK, and no installation is required
+for normal Remote Expert screen sharing. All software requires testing on your
+own authorized Windows computers.
+
+CHOOSE A CONNECTION MODE
+------------------------
+1. Remote Expert signed-in screen sharing (YOUR EXISTING H.264 STREAM)
+   HOST: Open rc_agent.exe normally. Choose screen quality and monitor, configure
+   a session password, then Start sharing. To allow your own verified device to
+   reconnect without a click, use at least 12 password characters. For its first
+   connection compare the full fingerprint and choose Trust this viewer once.
+   The visible Trusted devices button explains enrollment and links to enabling
+   trusted sharing at Windows sign-in or revoking all enrolled devices.
+   VIEWER: Enter IP, Agent port (default 5000), password and Stream profile.
+   Click Connect with Remote Expert. New devices require local verification.
+   Trusted normal sessions require the device credential and password, no repeated
+   host click while Windows is signed in. They do not grant administrator access,
+   built-in file tools, chat or clipboard sync. A protected UAC prompt pauses
+   the session (no capture or input on the secure desktop) and resumes once
+   completed locally; Windows lock/sign-out ends the session.
+
+2. Manually approved administrator console sharing
+   HOST: Click Administrator mode in the normal Agent, or right-click the same
+   rc_agent.exe and choose Run as administrator. Approve the Windows UAC prompt.
+   Save the exact viewer LAN/Tailscale IPv4 in Trusted IPs, choose a 12–63-byte
+   password and select monitor. Entries persist per Windows account.
+   Save/Edit/Update/Delete are available while sharing is stopped. Verify pairing
+   and explicitly approve admin control for each native session. An IP address is
+   not proof of device identity. No built-in file tools, clipboard, chat, automatic
+   elevated sharing, or secure-desktop capture. If a UAC prompt switches to the
+   secure desktop, the session pauses safely (releasing held inputs and blocking
+   capture/control) and resumes automatically once the prompt is completed on
+   the host PC. Windows lock/sign-out ends the session immediately.
+
+3. Unattended Windows Service (AnyDesk/RustDesk-style, no human at laptop)
+   HOST: Open rc_agent.exe from a permanent folder (e.g. C:\RemoteExpert\) and
+   click "Unattended setup" (also in Alt+Space menu). After one UAC prompt, the
+   same window opens on its "Unattended service" tab (next to "Live sharing").
+   Set a 12-63 char password and click "Save & Start Service" in one click — no
+   scripts or extra windows needed. See UNATTENDED-SERVICE-SETUP.txt.
+
+NATIVE-ONLY / LOCAL NETWORK SCOPE
+-----------------
+There is no Windows RDP integration: all remote display, input and file tools
+use Remote Expert's own native protocol. The host rejects non-private IPv4 peers
+except standard loopback testing; private RFC1918 and Tailscale-range peers still
+require normal authentication and consent. Windows locked/sign-in and secure UAC
+desktops are not remotely controlled. Camera/microphone forwarding is not yet
+implemented in the native protocol; this release does not install virtual devices.
+
+PERFORMANCE
+-----------
+- VM: start with host Medium (50%) quality and viewer Balanced H.264 (30 FPS).
+  Use Low bandwidth (15 FPS) on weak networks; Smooth requests up to 60 FPS.
+  These are caps, not guarantees. Static desktops may send near zero FPS by design.
+- Physical GPU: hardware H.264 is discovered through Windows Media Foundation where
+  supported (AMD/NVIDIA/Intel), with OpenH264 CPU and JPEG compatibility fallback.
+  Hyper-V may not expose a hardware encoder; that is expected.
+- Reduced allocations: JPEG RGB scratch is lazy, DXGI tracks pending presentations
+  without retaining a second full BGRA history, GDI keeps exact pixel comparison,
+  capture buffers are released on disconnect. Viewer drops spare BGRA scratch on
+  idle receive checks and discards the render bitmap on minimize. Native-size
+  DXGI+H.264 at 2560x1440 avoids about 24.6 MiB of duplicate RGB/BGRA arrays; at
+  1280x720 about 6.2 MiB. This is buffer arithmetic, not measured total process RAM.
+- No extra compression is applied to already compressed H.264/JPEG packets.
+- Viewer now shows specific refused, timed-out and unreachable error messages.
+- Alt+Space > Open connection log on Agent or Viewer. Host stream and Viewer memory
+  lines include workingSetMiB and privateCommitMiB. Use matching scale, monitor,
+  codec and activity for an honest comparison. Older log files stop at 512 KiB.
+
+SAVED COMPUTERS
+---------------
+Save current PC stores address/port (not password) for this Windows user.
+Click a row to load it; scroll for more. Remove selected PC removes only its
+bookmark. The saved viewer IP allowlist is separate from the saved computer book.
+
+VERIFICATION
+------------
+17 portable test suites passed; x64 Windows cross-build succeeded. The package
+retains the real NVIDIA synthetic first-frame H.264 regression fixture.
+Actual Windows UAC/lock behavior, UI and RAM/FPS testing
+on your devices are still needed. See WINDOWS-TEST-CHECKLIST.md.

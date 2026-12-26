@@ -1,0 +1,36 @@
+<RCC>
+    <qresource prefix="/">
+        <file>qml/App/AddressRow.qml</file>
+        <file>qml/App/ChatMessageBubble.qml</file>
+        <file>qml/App/ChatPanel.qml</file>
+        <file>qml/App/ChatWindow.qml</file>
+        <file>qml/App/FloatingToolbar.qml</file>
+        <file>qml/App/HostPreview.qml</file>
+        <file>qml/App/HostView.qml</file>
+        <file>qml/App/HostWindow.qml</file>
+        <file>qml/App/LauncherPreview.qml</file>
+        <file>qml/App/LauncherView.qml</file>
+        <file>qml/App/Main.qml</file>
+        <file>qml/App/MockData.qml</file>
+        <file>qml/App/TitleBar.qml</file>
+        <file>qml/App/ViewerView.qml</file>
+        <file>qml/App/ViewerWindow.qml</file>
+        <file>qml/App/qmldir</file>
+        <file>qml/App/Controls/Button.qml</file>
+        <file>qml/App/Controls/ComboBox.qml</file>
+        <file>qml/App/Controls/FocusRing.qml</file>
+        <file>qml/App/Controls/IconButton.qml</file>
+        <file>qml/App/Controls/TextField.qml</file>
+        <file>qml/App/Controls/qmldir</file>
+        <file>qml/App/Style/Icons.qml</file>
+        <file>qml/App/Style/Theme.qml</file>
+        <file>qml/App/Style/qmldir</file>
+        <file>assets/fonts/InstrumentSans-Medium.ttf</file>
+        <file>assets/fonts/InstrumentSans-Regular.ttf</file>
+        <file>assets/fonts/InstrumentSans-SemiBold.ttf</file>
+        <file>assets/fonts/MaterialSymbolsOutlined.ttf</file>
+        <file>assets/fonts/RedHatDisplay-Bold.ttf</file>
+        <file>assets/fonts/RedHatDisplay-SemiBold.ttf</file>
+        <file>assets/fonts/SourceCodePro-VF.ttf</file>
+    </qresource>
+</RCC>
